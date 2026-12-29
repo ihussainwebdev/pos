@@ -1,7 +1,7 @@
 import { mongo, Types } from "mongoose";
 import { connectDB } from "@/lib/db";
-import { internalError, ok } from "@/lib/api";
-import { currentEpoch, rejectSyncRequest } from "@/lib/sync";
+import { fail, internalError, ok } from "@/lib/api";
+import { currentEpoch, rejectSyncRequest, resolveSyncUser, scopeMongoFilter } from "@/lib/sync";
 import Bill from "@/models/Bill";
 import Book from "@/models/Book";
 import Customer from "@/models/Customer";
@@ -34,17 +34,23 @@ export async function POST(request: Request) {
   if (denied) return denied;
   try {
     await connectDB();
-    const body = await request.json().catch(() => ({})) as { epoch?: string | null; cursors?: Record<string, Cursor> };
+    const body = await request.json().catch(() => ({})) as { epoch?: string | null; cursors?: Record<string, Cursor>; userId?: string | null };
+    const { scope, error } = await resolveSyncUser(body.userId ?? null);
+    if (error || !scope) return fail(error ?? "Forbidden", 403);
+
     const serverTime = new Date().toISOString();
-    const epoch = await currentEpoch();
+    const epoch = scope.isLegacyAdmin ? await currentEpoch() : `user:${scope.userId!.toString()}`;
     if (!epoch) return ok({ epoch: null, serverTime });
     if (body.epoch !== epoch) return ok({ epoch, serverTime, reset: true });
 
+    const userFilter = scopeMongoFilter(scope);
     const data: Record<string, Document[]> = {};
     const cursors: Record<string, Cursor> = {};
     let hasMore = false;
     await Promise.all(Object.entries(SOURCES).map(async ([name, source]) => {
-      const rows = await source.collection().find(afterCursor(body.cursors?.[name] ?? null)).sort({ updatedAt: 1, _id: 1 }).limit(source.limit + 1).toArray();
+      const cursorFilter = afterCursor(body.cursors?.[name] ?? null);
+      const query = Object.keys(cursorFilter).length ? { $and: [userFilter, cursorFilter] } : userFilter;
+      const rows = await source.collection().find(query).sort({ updatedAt: 1, _id: 1 }).limit(source.limit + 1).toArray();
       if (rows.length > source.limit) { rows.length = source.limit; hasMore = true; }
       data[name] = rows;
       const last = rows[rows.length - 1];

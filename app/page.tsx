@@ -2,11 +2,13 @@
 
 import Image from "next/image";
 import { FormEvent, KeyboardEvent, RefObject, useEffect, useMemo, useRef, useState } from "react";
+import SuperAdminPanel from "@/components/SuperAdminPanel";
 
 type Entity = { _id: string; name?: string; title?: string; phone?: string; address?: string; percentage?: number; price?: number; cost?: number; stock?: number; createdAt?: string };
 type BillItem = { bookId: string; bookTitle: string; price: number; quantity: number; discountPercent: number; gross: number; discountAmount: number; total: number };
 type Bill = { _id: string; billNo: string; customerName: string; salesmanName: string; totalAmount: number; profit?: number; createdAt: string; items: BillItem[]; customerId?: string; salesmanId: string; isWalkIn: boolean; customerPhone?: string; customerAddress?: string };
 type Page = "dashboard" | "books" | "customers" | "salesmen" | "bill" | "invoices";
+type AuthUserData = { username: string; displayName?: string; role?: "superadmin" | "user"; isDemo: boolean; demoPassword?: string; expiresAt?: string | null };
 declare global { interface Window { generatePDF?: (billNo: string, customer: string, salesman: string, items: Array<{ bookText: string; price: number; qty: number; gross: number; discountAmount: number; total: number }>, total: number, phone: string, address: string, printWindow?: Window | null) => Promise<void>; jspdf?: { jsPDF: new (...args: unknown[]) => { autoTable?: unknown } }; Chart?: new (canvas: HTMLCanvasElement, config: Record<string, unknown>) => { destroy: () => void }; } }
 const money = (value: number | undefined) => `Rs. ${(value ?? 0).toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
 async function api<T>(url: string, init?: RequestInit): Promise<T> { const res = await fetch(url, { headers: { "Content-Type": "application/json" }, ...init }); const body = await res.json(); if (!body.success) throw new Error(body.error ?? "Request failed"); return body.data as T; }
@@ -83,31 +85,374 @@ function loadChart(): Promise<void> {
 }
 
 export default function Home() {
-  const [page, setPage] = useState<Page>("dashboard"); const [books, setBooks] = useState<Entity[]>([]); const [customers, setCustomers] = useState<Entity[]>([]); const [salesmen, setSalesmen] = useState<Entity[]>([]); const [bills, setBills] = useState<Bill[]>([]); const [notice, setNotice] = useState(""); const [modal, setModal] = useState<{ kind: "books" | "customers" | "salesmen"; row?: Entity } | null>(null); const [editingBill, setEditingBill] = useState<Bill | null>(null); const [sidebarCollapsed, setSidebarCollapsed] = useState(false); const [mobileMenuOpen, setMobileMenuOpen] = useState(false); const [loggedIn, setLoggedIn] = useState<boolean | null>(null); const [pdfReady, setPdfReady] = useState(false);
-  const reload = async () => { try { const [b, c, s, i] = await Promise.all([api<Entity[]>("/api/books"), api<Entity[]>("/api/customers"), api<Entity[]>("/api/salesmen"), api<Bill[]>("/api/bills")]); setBooks(b); setCustomers(c); setSalesmen(s); setBills(i); } catch (error) { setNotice(error instanceof Error ? error.message : "Could not load data. Check MongoDB connection."); } };
+  const [page, setPage] = useState<Page>("dashboard");
+  const [books, setBooks] = useState<Entity[]>([]);
+  const [customers, setCustomers] = useState<Entity[]>([]);
+  const [salesmen, setSalesmen] = useState<Entity[]>([]);
+  const [bills, setBills] = useState<Bill[]>([]);
+  const [notice, setNotice] = useState("");
+  const [modal, setModal] = useState<{ kind: "books" | "customers" | "salesmen"; row?: Entity } | null>(null);
+  const [editingBill, setEditingBill] = useState<Bill | null>(null);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [loggedIn, setLoggedIn] = useState<boolean | null>(null);
+  const [currentUser, setCurrentUser] = useState<AuthUserData | null>(null);
+  const [demoNoticeOpen, setDemoNoticeOpen] = useState(false);
+  const [pdfReady, setPdfReady] = useState(false);
+
+  const reload = async () => {
+    try {
+      const [b, c, s, i] = await Promise.all([
+        api<Entity[]>("/api/books"),
+        api<Entity[]>("/api/customers"),
+        api<Entity[]>("/api/salesmen"),
+        api<Bill[]>("/api/bills"),
+      ]);
+      setBooks(b);
+      setCustomers(c);
+      setSalesmen(s);
+      setBills(i);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Could not load data. Check MongoDB connection.");
+    }
+  };
+
   useEffect(() => {
     let active = true;
     loadPdfEngine().then(() => { if (active) setPdfReady(true); }).catch(() => {});
     return () => { active = false; };
   }, []);
+
   useEffect(() => {
-    const initialLoad = window.setTimeout(() => { void api<{ authenticated: boolean }>("/api/auth/session").then((data) => { setLoggedIn(data.authenticated); if (data.authenticated) void reload(); }).catch(() => setLoggedIn(false)); }, 0);
+    void fetch("/api/visitors/track", { method: "POST" }).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    const initialLoad = window.setTimeout(() => {
+      void api<{ authenticated: boolean; user?: AuthUserData | null }>("/api/auth/session")
+        .then((data) => {
+          setLoggedIn(data.authenticated);
+          if (data.authenticated && data.user) {
+            setCurrentUser(data.user);
+            if (data.user.isDemo) {
+              setDemoNoticeOpen(true);
+            }
+            if (data.user.role !== "superadmin") {
+              void reload();
+            }
+          }
+        })
+        .catch(() => setLoggedIn(false));
+    }, 0);
     return () => window.clearTimeout(initialLoad);
   }, []);
+
   const notify = (message: string) => { setNotice(message); window.setTimeout(() => setNotice(""), 3500); };
   const navigate = (next: Page) => { setEditingBill(null); setPage(next); setMobileMenuOpen(false); };
-  const removeMany = async (kind: "books" | "customers" | "salesmen" | "bills", ids: string[]) => { let removed = 0; let failed = 0; for (const id of ids) { try { await api(`/api/${kind}?id=${id}`, { method: "DELETE" }); removed += 1; } catch { failed += 1; } } await reload(); notify(failed ? `${removed} deleted, ${failed} failed.` : `${removed} ${removed === 1 ? "record" : "records"} deleted successfully.`); };
-  const content = page === "dashboard" ? <Dashboard books={books} customers={customers} salesmen={salesmen} bills={bills} onInvoices={() => navigate("invoices")} /> : page === "bill" ? <BillExperience books={books} customers={customers} salesmen={salesmen} initial={editingBill} pdfReady={pdfReady} onDone={async () => { await reload(); setEditingBill(null); navigate("invoices"); notify("Bill saved and stock updated."); }} /> : page === "invoices" ? <Invoices bills={bills} onEdit={(bill) => { setEditingBill(bill); setPage("bill"); }} onRefund={async (bill) => { if (!window.confirm(`Refund bill ${bill.billNo}? Stock will be restored.`)) return; try { await api(`/api/bills?id=${bill._id}&action=refund`, { method: "POST" }); await reload(); notify(`Bill ${bill.billNo} refunded.`); } catch (error) { notify(error instanceof Error ? error.message : "Refund failed"); } }} onDeleteMany={(ids) => removeMany("bills", ids)} /> : <CrudList kind={page} rows={page === "books" ? books : page === "customers" ? customers : salesmen} onAdd={() => setModal({ kind: page })} onEdit={(row) => setModal({ kind: page, row })} onDeleteMany={(ids) => removeMany(page, ids)} onAddStock={async (row) => { const amount = Number(window.prompt("How many books would you like to add?", "1")); if (!Number.isInteger(amount) || amount <= 0) return; try { await api(`/api/books?id=${row._id}&action=add_stock`, { method: "POST", body: JSON.stringify({ addStock: amount }) }); await reload(); notify("Stock updated."); } catch (error) { notify(error instanceof Error ? error.message : "Stock update failed"); } }} />;
-  const toggleSidebar = () => { if (window.innerWidth <= 768) setMobileMenuOpen((open) => !open); else setSidebarCollapsed((collapsed) => !collapsed); };
+
+  const handleLogin = (user: AuthUserData) => {
+    setLoggedIn(true);
+    setCurrentUser(user);
+    if (user.isDemo) {
+      setDemoNoticeOpen(true);
+    }
+    if (user.role !== "superadmin") {
+      void reload();
+    }
+  };
+
+  const removeMany = async (kind: "books" | "customers" | "salesmen" | "bills", ids: string[]) => {
+    let removed = 0;
+    let failed = 0;
+    for (const id of ids) {
+      try {
+        await api(`/api/${kind}?id=${id}`, { method: "DELETE" });
+        removed += 1;
+      } catch {
+        failed += 1;
+      }
+    }
+    await reload();
+    notify(failed ? `${removed} deleted, ${failed} failed.` : `${removed} ${removed === 1 ? "record" : "records"} deleted successfully.`);
+  };
+
+  const content = page === "dashboard" ? (
+    <Dashboard books={books} customers={customers} salesmen={salesmen} bills={bills} welcomeName={currentUser?.isDemo ? "Demo Account" : currentUser?.displayName?.trim() || "Admin"} onInvoices={() => navigate("invoices")} />
+  ) : page === "bill" ? (
+    <BillExperience books={books} customers={customers} salesmen={salesmen} initial={editingBill} pdfReady={pdfReady} onDone={async () => { await reload(); setEditingBill(null); navigate("invoices"); notify("Bill saved and stock updated."); }} />
+  ) : page === "invoices" ? (
+    <Invoices bills={bills} onEdit={(bill) => { setEditingBill(bill); setPage("bill"); }} onRefund={async (bill) => { if (!window.confirm(`Refund bill ${bill.billNo}? Stock will be restored.`)) return; try { await api(`/api/bills?id=${bill._id}&action=refund`, { method: "POST" }); await reload(); notify(`Bill ${bill.billNo} refunded.`); } catch (error) { notify(error instanceof Error ? error.message : "Refund failed"); } }} onDeleteMany={(ids) => removeMany("bills", ids)} />
+  ) : (
+    <CrudList kind={page} rows={page === "books" ? books : page === "customers" ? customers : salesmen} onAdd={() => setModal({ kind: page })} onEdit={(row) => setModal({ kind: page, row })} onDeleteMany={(ids) => removeMany(page, ids)} onAddStock={async (row) => { const amount = Number(window.prompt("How many books would you like to add?", "1")); if (!Number.isInteger(amount) || amount <= 0) return; try { await api(`/api/books?id=${row._id}&action=add_stock`, { method: "POST", body: JSON.stringify({ addStock: amount }) }); await reload(); notify("Stock updated."); } catch (error) { notify(error instanceof Error ? error.message : "Stock update failed"); } }} />
+  );
+
+  const toggleSidebar = () => {
+    if (window.innerWidth <= 768) setMobileMenuOpen((open) => !open);
+    else setSidebarCollapsed((collapsed) => !collapsed);
+  };
+
   if (loggedIn === null) return <div className="auth-loading">Loading...</div>;
-  if (!loggedIn) return <LoginScreen onLogin={() => { setLoggedIn(true); void reload(); }} />;
-  const logout = async () => { await api("/api/auth/logout", { method: "POST" }); setLoggedIn(false); };
-  return <main className={`app-shell ${sidebarCollapsed ? "sidebar-collapsed" : ""} ${mobileMenuOpen ? "mobile-menu-open" : ""}`}><aside className="sidebar"><div className="logo-container"><span className="full-logo">Best Publishers</span><span className="short-logo">BP</span></div><nav className="sidebar-nav">{([ ["dashboard", "⌂", "Dashboard"], ["books", "▣", "Books"], ["customers", "♟", "Customers"], ["salesmen", "♙", "Salesman"], ["bill", "▤", "Bill"], ["invoices", "▧", "Invoices"] ] as [Page, string, string][]).map(([key, icon, label]) => <button key={key} className={page === key ? "nav active" : "nav"} onClick={() => navigate(key)}><b>{icon}</b><span>{label}</span></button>)}<div className="nav-spacer" /><button className="nav logout-nav" onClick={() => void logout()}><b>↪</b><span>Logout</span></button></nav></aside><button className="sidebar-overlay" aria-label="Close menu" onClick={() => setMobileMenuOpen(false)} /><section className="workspace"><header className="topbar"><button className="burger-btn" aria-label="Toggle menu" onClick={toggleSidebar}>☰</button><div className="top-search">⌕ <span>Search...</span></div><div className="profile"><strong>A</strong><span>Admin<small>Administrator</small></span></div></header>{notice && <div className="notice">{notice}</div>}<div className="content">{content}</div></section>{modal && <EntityModal modal={modal} onClose={() => setModal(null)} onSaved={async () => { await reload(); setModal(null); notify("Saved successfully."); }} />}</main>;
+  if (!loggedIn) return <LoginScreen onLogin={handleLogin} />;
+
+  const logout = async () => {
+    await api("/api/auth/logout", { method: "POST" });
+    setLoggedIn(false);
+    setCurrentUser(null);
+    setDemoNoticeOpen(false);
+  };
+
+  if (currentUser?.role === "superadmin") {
+    return <SuperAdminPanel username={currentUser.username} onLogout={logout} />;
+  }
+
+  const brandTitle = currentUser?.isDemo
+    ? "Demo Account"
+    : currentUser?.displayName?.trim() || "Best Publishers";
+  const brandParts = brandTitle.split(/\s+/).filter(Boolean);
+  const brandShort = brandParts.length >= 2
+    ? (brandParts[0][0] + brandParts[1][0]).toUpperCase()
+    : brandTitle.slice(0, 2).toUpperCase() || "PP";
+
+  return (
+    <main className={`app-shell ${sidebarCollapsed ? "sidebar-collapsed" : ""} ${mobileMenuOpen ? "mobile-menu-open" : ""}`}>
+      <aside className="sidebar">
+        <div className="logo-container">
+          <span className="full-logo">{brandTitle}</span>
+          <span className="short-logo">{brandShort}</span>
+        </div>
+        <nav className="sidebar-nav">
+          {([
+            ["dashboard", "⌂", "Dashboard"],
+            ["books", "▣", "Books"],
+            ["customers", "♟", "Customers"],
+            ["salesmen", "♙", "Salesman"],
+            ["bill", "▤", "Bill"],
+            ["invoices", "▧", "Invoices"],
+          ] as [Page, string, string][]).map(([key, icon, label]) => (
+            <button key={key} className={page === key ? "nav active" : "nav"} onClick={() => navigate(key)}>
+              <b>{icon}</b>
+              <span>{label}</span>
+            </button>
+          ))}
+          <div className="nav-spacer" />
+          <button className="nav logout-nav" onClick={() => void logout()}>
+            <b>↪</b>
+            <span>Logout</span>
+          </button>
+        </nav>
+      </aside>
+
+      <button className="sidebar-overlay" aria-label="Close menu" onClick={() => setMobileMenuOpen(false)} />
+
+      <section className="workspace">
+        <header className="topbar">
+          <button className="burger-btn" aria-label="Toggle menu" onClick={toggleSidebar}>☰</button>
+
+          {currentUser?.isDemo ? (
+            <div className="demo-topbar-banner">
+              <span className="demo-pill">DEMO MODE</span>
+              <span className="demo-timer">Auto-deletes in 24h</span>
+              <button type="button" className="demo-view-creds-btn" onClick={() => setDemoNoticeOpen(true)}>
+                View Credentials
+              </button>
+            </div>
+          ) : (
+            <div className="top-search">⌕ <span>Search...</span></div>
+          )}
+
+          <div className="profile">
+            <strong>{currentUser?.isDemo ? "D" : brandShort.slice(0, 1)}</strong>
+            <span>
+              {currentUser?.isDemo ? "Demo Account" : currentUser?.displayName?.trim() || "Admin"}
+              <small>{currentUser?.username || "Administrator"}</small>
+            </span>
+          </div>
+        </header>
+
+        {notice && <div className="notice">{notice}</div>}
+        <div className="content">{content}</div>
+      </section>
+
+      {modal && (
+        <EntityModal
+          modal={modal}
+          onClose={() => setModal(null)}
+          onSaved={async () => {
+            await reload();
+            setModal(null);
+            notify("Saved successfully.");
+          }}
+        />
+      )}
+
+      {demoNoticeOpen && currentUser?.isDemo && (
+        <DemoNoticeModal user={currentUser} onClose={() => setDemoNoticeOpen(false)} />
+      )}
+    </main>
+  );
 }
 
-function LoginScreen({ onLogin }: { onLogin: () => void }) { const [username, setUsername] = useState("admin"); const [password, setPassword] = useState(""); const [showPassword, setShowPassword] = useState(false); const [loading, setLoading] = useState(false); const [error, setError] = useState(""); const submit = async (event: FormEvent) => { event.preventDefault(); setLoading(true); setError(""); try { await api("/api/auth/login", { method: "POST", body: JSON.stringify({ username, password }) }); onLogin(); } catch (cause) { setError(cause instanceof Error ? cause.message : "Login failed"); setLoading(false); } }; return <main className="login-page"><div className="legacy-login-card"><form className="login-form-panel" onSubmit={(event) => void submit(event)}><div className="login-brand">▣ &nbsp; BEST PUBLISHERS</div><h1 className="login-title">Welcome Back!</h1><p className="login-subtitle">Sign in to your account to continue</p>{error && <div className="login-error">⚠ {error}</div>}<label className="login-field">Username<input value={username} onChange={(event) => setUsername(event.target.value)} placeholder="Enter your username" autoFocus /></label><label className="login-field">Password<div className="password-wrap"><input type={showPassword ? "text" : "password"} value={password} onChange={(event) => setPassword(event.target.value)} placeholder="••••••••" /><button type="button" onClick={() => setShowPassword(!showPassword)}>{showPassword ? "◉" : "◌"}</button></div></label><button disabled={loading} className="login-btn">{loading ? "Signing in..." : "↪  Sign In"}</button></form><section className="login-logo-panel"><div className="logo-ring"><Image src="/assets/logo.png" alt="Best Publishers" width={160} height={160} priority /></div><div className="logo-company">Best Publishers</div><div className="logo-tagline">Wholesale &amp; Retail Books Supplier</div></section></div></main>; }
+function DemoNoticeModal({ user, onClose }: { user: AuthUserData; onClose: () => void }) {
+  const [copied, setCopied] = useState(false);
 
-function Dashboard({ books, customers, salesmen, bills, onInvoices }: { books: Entity[]; customers: Entity[]; salesmen: Entity[]; bills: Bill[]; onInvoices: () => void }) {
+  const copyCredentials = () => {
+    const text = `Demo Email: ${user.username}\nPassword: ${user.demoPassword || "demo"}`;
+    navigator.clipboard.writeText(text).then(() => {
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2500);
+    }).catch(() => {});
+  };
+
+  const formattedExpiry = user.expiresAt
+    ? new Date(user.expiresAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
+    : "in 24 hours";
+
+  return (
+    <div className="demo-modal-overlay" role="dialog" aria-modal="true">
+      <div className="demo-modal-box">
+        <div className="demo-modal-head">
+          <span className="demo-modal-title">Demo Account</span>
+          <button type="button" className="demo-modal-close" onClick={onClose}>×</button>
+        </div>
+
+        <p className="demo-modal-desc">
+          This is a temporary demo account. All data and this account will be
+          deleted automatically after 24 hours.
+        </p>
+
+        <div className="demo-creds-block">
+          <div className="demo-creds-row">
+            <span className="cred-label">Email</span>
+            <code className="cred-val">{user.username}</code>
+          </div>
+          <div className="demo-creds-row">
+            <span className="cred-label">Password</span>
+            <code className="cred-val">{user.demoPassword || "demo"}</code>
+          </div>
+          <div className="demo-creds-row">
+            <span className="cred-label">Expires</span>
+            <span className="cred-expiry">{formattedExpiry}</span>
+          </div>
+        </div>
+
+        <div className="demo-modal-actions">
+          <button type="button" className="demo-copy-btn" onClick={copyCredentials}>
+            {copied ? "Copied" : "Copy Credentials"}
+          </button>
+          <button type="button" className="demo-confirm-btn" onClick={onClose}>
+            Got it
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function LoginScreen({ onLogin }: { onLogin: (user: AuthUserData) => void }) {
+  const [username, setUsername] = useState("admin");
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [demoLoading, setDemoLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    setLoading(true);
+    setError("");
+    try {
+      const data = await api<AuthUserData>("/api/auth/login", {
+        method: "POST",
+        body: JSON.stringify({ username, password }),
+      });
+      onLogin(data);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Login failed");
+      setLoading(false);
+    }
+  };
+
+  const handleTryDemo = async () => {
+    setDemoLoading(true);
+    setError("");
+    try {
+      const data = await api<AuthUserData & { password?: string }>("/api/auth/demo", {
+        method: "POST",
+      });
+      setUsername(data.username);
+      if (data.password) setPassword(data.password);
+      window.setTimeout(() => {
+        onLogin(data);
+      }, 400);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Demo creation failed");
+      setDemoLoading(false);
+    }
+  };
+
+  return (
+    <main className="login-page">
+      <div className="legacy-login-card">
+        <form className="login-form-panel" onSubmit={(event) => void submit(event)}>
+          <div className="login-brand">▣ &nbsp; PUBLISHERS POS</div>
+          <h1 className="login-title">Welcome Back!</h1>
+          <p className="login-subtitle">Sign in to your account or try instant demo</p>
+          {error && <div className="login-error">⚠ {error}</div>}
+
+          <label className="login-field">
+            Username / Email
+            <input
+              value={username}
+              onChange={(event) => setUsername(event.target.value)}
+              placeholder="Enter username or demo email"
+              autoFocus
+            />
+          </label>
+
+          <label className="login-field">
+            Password
+            <div className="password-wrap">
+              <input
+                type={showPassword ? "text" : "password"}
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                placeholder="••••••••"
+              />
+              <button type="button" onClick={() => setShowPassword(!showPassword)}>
+                {showPassword ? "◉" : "◌"}
+              </button>
+            </div>
+          </label>
+
+          <div className="demo-link-row">
+            <button
+              type="button"
+              disabled={loading || demoLoading}
+              className="demo-btn"
+              onClick={() => void handleTryDemo()}
+            >
+              {demoLoading ? "Creating Demo..." : "Try Live Demo"}
+            </button>
+          </div>
+
+          <button disabled={loading || demoLoading} className="login-btn">
+            {loading ? "Signing in..." : "↪  Sign In"}
+          </button>
+        </form>
+
+        <section className="login-logo-panel">
+          <div className="logo-ring">
+            <Image src="/assets/logo.png" alt="Publishers POS" width={160} height={160} priority />
+          </div>
+          <div className="logo-company">Publishers POS</div>
+          <div className="logo-tagline">Wholesale &amp; Retail Books Supplier</div>
+        </section>
+      </div>
+    </main>
+  );
+}
+
+function Dashboard({ books, customers, salesmen, bills, welcomeName, onInvoices }: { books: Entity[]; customers: Entity[]; salesmen: Entity[]; bills: Bill[]; welcomeName: string; onInvoices: () => void }) {
   const barRef = useRef<HTMLCanvasElement>(null);
   const lineRef = useRef<HTMLCanvasElement>(null);
   const donutRef = useRef<HTMLCanvasElement>(null);
@@ -164,7 +509,7 @@ function Dashboard({ books, customers, salesmen, bills, onInvoices }: { books: E
         type: "bar",
         data: {
           labels: salesmanData.map((salesman) => salesman.name),
-          datasets: [{ label: "Revenue (Rs.)", data: salesmanData.map((salesman) => salesman.revenue), backgroundColor: salesmanData.map((_, index) => ["#d4af37", "#1a1a2e", "#888", "#c0a020", "#555"][index % 5]), borderRadius: 8, borderSkipped: false }],
+          datasets: [{ label: "Revenue (Rs.)", data: salesmanData.map((salesman) => salesman.revenue), backgroundColor: salesmanData.map((_, index) => ["#f97316", "#111111", "#71717a", "#fb923c", "#3f3f46"][index % 5]), borderRadius: 8, borderSkipped: false, maxBarThickness: 48 }],
         },
         options: {
           responsive: true,
@@ -183,8 +528,8 @@ function Dashboard({ books, customers, salesmen, bills, onInvoices }: { books: E
         data: {
           labels: monthlyData.map((row) => row.label),
           datasets: [
-            { label: "Revenue", data: monthlyData.map((row) => row.revenue), borderColor: "#d4af37", backgroundColor: "rgba(212,175,55,0.08)", borderWidth: 2.5, pointBackgroundColor: "#d4af37", pointRadius: 4, tension: 0.4, fill: true },
-            { label: "Profit", data: monthlyData.map((row) => row.profit), borderColor: "#1a1a2e", backgroundColor: "rgba(26,26,46,0.05)", borderWidth: 2.5, pointBackgroundColor: "#1a1a2e", pointRadius: 4, tension: 0.4, fill: true },
+            { label: "Revenue", data: monthlyData.map((row) => row.revenue), borderColor: "#f97316", backgroundColor: "rgba(249,115,22,0.08)", borderWidth: 2.5, pointBackgroundColor: "#f97316", pointRadius: 4, tension: 0.4, fill: true },
+            { label: "Profit", data: monthlyData.map((row) => row.profit), borderColor: "#111111", backgroundColor: "rgba(17,17,17,0.05)", borderWidth: 2.5, pointBackgroundColor: "#111111", pointRadius: 4, tension: 0.4, fill: true },
           ],
         },
         options: {
@@ -201,7 +546,7 @@ function Dashboard({ books, customers, salesmen, bills, onInvoices }: { books: E
     if (donutRef.current) {
       charts.push(new Chart(donutRef.current, {
         type: "doughnut",
-        data: { labels: ["Books", "Customers", "Bills"], datasets: [{ data: [books.length, customers.length, bills.length], backgroundColor: ["#d4af37", "#1a1a2e", "#888888"], borderWidth: 0, hoverOffset: 6 }] },
+        data: { labels: ["Books", "Customers", "Bills"], datasets: [{ data: [books.length, customers.length, bills.length], backgroundColor: ["#f97316", "#111111", "#9ca3af"], borderWidth: 0, hoverOffset: 6 }] },
         options: { responsive: true, maintainAspectRatio: false, cutout: "72%", plugins: { legend: { position: "bottom", labels: { color: "#333", padding: 16, font: { size: 12 } } } } },
       }));
     }
@@ -218,7 +563,7 @@ function Dashboard({ books, customers, salesmen, bills, onInvoices }: { books: E
 
   return <>
     <div className="page-header dash-heading">
-      <div><h1>Dashboard</h1><p>Welcome back, Admin</p></div>
+      <div><h1>Dashboard</h1><p>Welcome back, {welcomeName}</p></div>
       <span className="dash-date-chip">{new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })}</span>
     </div>
     <div className="dash-row1">

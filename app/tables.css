@@ -3,7 +3,7 @@
     width: 16px;
     height: 16px;
     cursor: pointer;
-    accent-color: #d4af37;
+    accent-color: #f97316;
 }
 
 .select-col {
@@ -84,14 +84,14 @@ table td.select-col {
 }
 
 .page-btn:hover:not(:disabled):not(.active) {
-    border-color: #d4af37;
-    color: #b8960c;
+    border-color: #f97316;
+    color: #ea580c;
 }
 
 .page-btn.active {
-    background: linear-gradient(135deg, #d4af37, #b8960c);
-    border-color: #d4af37;
-    color: #1c1602;
+    background: linear-gradient(135deg, #f97316, #ea580c);
+    border-color: #f97316;
+    color: #fff;
 }
 
 .page-btn:disabled {
@@ -119,18 +119,19 @@ table td.select-col {
 .confirm-box {
     background: #fff;
     border-radius: 12px;
-    padding: 30px 40px;
+    padding: 26px 24px;
     text-align: center;
     box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
-    border: 2px solid #d4af37;
-    min-width: 320px;
+    border: 2px solid #f97316;
+    width: min(380px, 100%);
+    min-width: 0;
     max-width: 100%;
 }
 
 .confirm-icon {
     font-size: 50px;
     line-height: 1;
-    color: #f59e0b;
+    color: #f97316;
     margin-bottom: 15px;
 }
 

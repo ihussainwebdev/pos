@@ -1,7 +1,7 @@
 import mongoose, { mongo, Types, type ClientSession } from "mongoose";
 import { connectDB } from "@/lib/db";
 import { fail, internalError, ok } from "@/lib/api";
-import { recordDeletion, rejectSyncRequest, type SyncEntity } from "@/lib/sync";
+import { recordDeletion, rejectSyncRequest, resolveSyncUser, scopeMongoFilter, type SyncEntity, type SyncUserScope } from "@/lib/sync";
 import Bill from "@/models/Bill";
 import Book from "@/models/Book";
 import Customer from "@/models/Customer";
@@ -42,15 +42,16 @@ function collectionOf(entity: SyncEntity) {
   return model.collection as unknown as mongo.Collection<mongo.Document>;
 }
 
-async function findRef(entity: SyncEntity, ref: Ref, session?: ClientSession) {
+async function findRef(entity: SyncEntity, ref: Ref, scope: SyncUserScope, session?: ClientSession) {
   const collection = collectionOf(entity);
   const options = session ? { session } : {};
+  const sf = scopeMongoFilter(scope);
   if (ref?.remoteId && Types.ObjectId.isValid(ref.remoteId)) {
-    const doc = await collection.findOne({ _id: new Types.ObjectId(ref.remoteId) }, options);
+    const doc = await collection.findOne({ $and: [{ _id: new Types.ObjectId(ref.remoteId) }, sf] }, options);
     if (doc) return doc;
   }
   if (ref?.uid) {
-    const doc = await collection.findOne({ clientUid: String(ref.uid) }, options);
+    const doc = await collection.findOne({ $and: [{ clientUid: String(ref.uid) }, sf] }, options);
     if (doc) return doc;
   }
   return null;
@@ -68,7 +69,7 @@ function masterFields(entity: SyncEntity, data: Row) {
   throw new PermanentError(`Unknown entity ${entity}`);
 }
 
-async function upsertMaster(op: Op, session: ClientSession) {
+async function upsertMaster(op: Op, scope: SyncUserScope, session: ClientSession) {
   const data = (op.data ?? {}) as Row;
   const fields = masterFields(op.entity, data);
   if (op.entity === "book" ? !("title" in fields) || !fields.title : !("name" in fields) || !fields.name) throw new PermanentError("Name/title is required");
@@ -76,13 +77,14 @@ async function upsertMaster(op: Op, session: ClientSession) {
   const now = new Date();
   const stockDelta = Math.trunc(number(op.stockDelta));
   const title = op.entity === "book" ? text(data.title) : "";
+  const sf = scopeMongoFilter(scope);
 
-  let doc = await findRef(op.entity, op, session);
-  if (!doc && title) doc = await collection.findOne(titleFilter(title), { session });
+  let doc = await findRef(op.entity, op, scope, session);
+  if (!doc && title) doc = await collection.findOne({ $and: [titleFilter(title), sf] }, { session });
 
   if (doc) {
     if (title) {
-      const duplicate = await collection.findOne({ _id: { $ne: doc._id }, ...titleFilter(title) }, { session });
+      const duplicate = await collection.findOne({ $and: [{ _id: { $ne: doc._id } }, titleFilter(title), sf] }, { session });
       if (duplicate) throw new PermanentError("Book with this title already exists!");
     }
     const update: mongo.UpdateFilter<mongo.Document> = { $set: { ...fields, updatedAt: now } };
@@ -91,25 +93,32 @@ async function upsertMaster(op: Op, session: ClientSession) {
     return { remoteId: doc._id.toString() };
   }
 
-  const insert: mongo.Document = { ...fields, clientUid: text(op.uid) || undefined, createdAt: sourceDate(data.created_at) ?? now, updatedAt: now };
+  const insert: mongo.Document = {
+    ...fields,
+    ...(scope.userId ? { userId: scope.userId } : {}),
+    ...(scope.expiresAt ? { expiresAt: scope.expiresAt } : {}),
+    clientUid: text(op.uid) || undefined,
+    createdAt: sourceDate(data.created_at) ?? now,
+    updatedAt: now,
+  };
   if (op.entity === "book") insert.stock = Math.trunc(number(data.stock));
   const result = await collection.insertOne(insert, { session });
   return { remoteId: result.insertedId.toString() };
 }
 
-async function changeStock(op: Op, session: ClientSession) {
-  const doc = await findRef("book", op, session);
+async function changeStock(op: Op, scope: SyncUserScope, session: ClientSession) {
+  const doc = await findRef("book", op, scope, session);
   if (!doc) return { remoteId: null, missing: true };
   const delta = Math.trunc(number(op.delta));
   if (delta) await collectionOf("book").updateOne({ _id: doc._id }, { $inc: { stock: delta }, $set: { updatedAt: new Date() } }, { session });
   return { remoteId: doc._id.toString() };
 }
 
-async function deleteMaster(op: Op, session: ClientSession) {
-  const doc = await findRef(op.entity, op, session);
+async function deleteMaster(op: Op, scope: SyncUserScope, session: ClientSession) {
+  const doc = await findRef(op.entity, op, scope, session);
   if (!doc) return { remoteId: null, missing: true };
   await collectionOf(op.entity).deleteOne({ _id: doc._id }, { session });
-  await recordDeletion(op.entity, doc._id.toString(), session);
+  await recordDeletion(op.entity, doc._id.toString(), session, scope.isLegacyAdmin ? null : scope.userId);
   return { remoteId: doc._id.toString() };
 }
 
@@ -123,21 +132,21 @@ async function adjustStock(items: Array<{ bookId: unknown; quantity: unknown }>,
   }
 }
 
-async function upsertBill(op: Op, session: ClientSession) {
+async function upsertBill(op: Op, scope: SyncUserScope, session: ClientSession) {
   const data = (op.data ?? {}) as Row;
   let outcome: { remoteId: string; billNo: string } | null = null;
 
   {
     const isWalkIn = Boolean(data.isWalkIn);
     const salesmanRef = data.salesman as Ref;
-    const salesman = await findRef("salesman", salesmanRef, session) ?? danglingRef(salesmanRef, { name: text(data.salesmanName) });
+    const salesman = await findRef("salesman", salesmanRef, scope, session) ?? danglingRef(salesmanRef, { name: text(data.salesmanName) });
     if (!salesman) throw new PermanentError("Salesman not found on server");
-    const customer = isWalkIn ? null : await findRef("customer", data.customer as Ref, session);
+    const customer = isWalkIn ? null : await findRef("customer", data.customer as Ref, scope, session);
 
     const items: mongo.Document[] = [];
     for (const source of Array.isArray(data.items) ? data.items as Row[] : []) {
       const bookRef = source.book as Ref;
-      const book = await findRef("book", bookRef, session) ?? danglingRef(bookRef, { title: text(source.bookTitle), cost: nonNegative(source.cost) });
+      const book = await findRef("book", bookRef, scope, session) ?? danglingRef(bookRef, { title: text(source.bookTitle), cost: nonNegative(source.cost) });
       if (!book) throw new PermanentError(`Book not found on server: ${text(source.bookTitle) || "unknown"}`);
       const quantity = Math.max(1, Math.floor(number(source.quantity, 1)));
       const price = nonNegative(source.price);
@@ -164,7 +173,7 @@ async function upsertBill(op: Op, session: ClientSession) {
     };
 
     const bills = collectionOf("bill");
-    const existing = await findRef("bill", op, session);
+    const existing = await findRef("bill", op, scope, session);
     if (existing) {
       await adjustStock(Array.isArray(existing.items) ? existing.items : [], 1, session);
       await bills.updateOne({ _id: existing._id }, { $set: fields }, { session });
@@ -181,6 +190,8 @@ async function upsertBill(op: Op, session: ClientSession) {
     const result = await bills.insertOne({
       billNo,
       ...fields,
+      ...(scope.userId ? { userId: scope.userId } : {}),
+      ...(scope.expiresAt ? { expiresAt: scope.expiresAt } : {}),
       clientUid: text(op.uid) || undefined,
       legacySource: SOURCE,
       legacyId: Number.isFinite(legacyId) ? legacyId : null,
@@ -193,35 +204,35 @@ async function upsertBill(op: Op, session: ClientSession) {
   return outcome!;
 }
 
-async function deleteBill(op: Op, session: ClientSession) {
+async function deleteBill(op: Op, scope: SyncUserScope, session: ClientSession) {
   let outcome: { remoteId: string | null; missing?: boolean } = { remoteId: null, missing: true };
   {
-    const doc = await findRef("bill", op, session);
+    const doc = await findRef("bill", op, scope, session);
     if (!doc) { outcome = { remoteId: null, missing: true }; return outcome; }
     await adjustStock(Array.isArray(doc.items) ? doc.items : [], 1, session);
     await collectionOf("bill").deleteOne({ _id: doc._id }, { session });
-    await recordDeletion("bill", doc._id.toString(), session);
+    await recordDeletion("bill", doc._id.toString(), session, scope.isLegacyAdmin ? null : scope.userId);
     outcome = { remoteId: doc._id.toString() };
   }
   return outcome;
 }
 
-async function apply(op: Op, session: ClientSession) {
-  if (op.kind === "upsert" && op.entity !== "bill") return upsertMaster(op, session);
-  if (op.kind === "stock" && op.entity === "book") return changeStock(op, session);
-  if (op.kind === "delete" && op.entity !== "bill") return deleteMaster(op, session);
-  if (op.kind === "bill" && op.entity === "bill") return upsertBill(op, session);
-  if (op.kind === "bill_delete" && op.entity === "bill") return deleteBill(op, session);
+async function apply(op: Op, scope: SyncUserScope, session: ClientSession) {
+  if (op.kind === "upsert" && op.entity !== "bill") return upsertMaster(op, scope, session);
+  if (op.kind === "stock" && op.entity === "book") return changeStock(op, scope, session);
+  if (op.kind === "delete" && op.entity !== "bill") return deleteMaster(op, scope, session);
+  if (op.kind === "bill" && op.entity === "bill") return upsertBill(op, scope, session);
+  if (op.kind === "bill_delete" && op.entity === "bill") return deleteBill(op, scope, session);
   throw new PermanentError(`Unknown operation ${op.kind}/${op.entity}`);
 }
 
 // Runs the op and its ledger record in one transaction so a retry replays the
 // stored result instead of re-applying stock deltas or re-inserting a bill.
-async function applyIdempotent(op: Op): Promise<Row> {
+async function applyIdempotent(op: Op, scope: SyncUserScope): Promise<Row> {
   const opId = text(op.opId);
   if (!opId) {
     let plain: Row = {};
-    await mongoose.connection.transaction(async (session) => { plain = await apply(op, session); });
+    await mongoose.connection.transaction(async (session) => { plain = await apply(op, scope, session); });
     return plain;
   }
   await ensureLedger();
@@ -230,7 +241,7 @@ async function applyIdempotent(op: Op): Promise<Row> {
     await mongoose.connection.transaction(async (session) => {
       const existing = await ledger().findOne({ opId }, { session });
       if (existing) { stored = existing.result as Row; return; }
-      const result = await apply(op, session);
+      const result = await apply(op, scope, session);
       await ledger().insertOne({ opId, result, processedAt: new Date() }, { session });
       stored = result;
     });
@@ -249,14 +260,17 @@ export async function POST(request: Request) {
   if (denied) return denied;
   try {
     await connectDB();
-    const body = await request.json().catch(() => ({})) as { ops?: Op[] };
+    const body = await request.json().catch(() => ({})) as { ops?: Op[]; userId?: string | null };
+    const { scope, error } = await resolveSyncUser(body.userId ?? null);
+    if (error || !scope) return fail(error ?? "Forbidden", 403);
+
     const ops = Array.isArray(body.ops) ? body.ops.slice(0, MAX_OPS) : [];
     if (!ops.length) return fail("No operations");
 
     const results: Row[] = [];
     for (const op of ops) {
       try {
-        results.push({ seq: op.seq, ok: true, ...(await applyIdempotent(op)) });
+        results.push({ seq: op.seq, ok: true, ...(await applyIdempotent(op, scope)) });
       } catch (error) {
         if (error instanceof PermanentError) { results.push({ seq: op.seq, ok: false, permanent: true, error: error.message }); continue; }
         console.error("Sync push operation failed", op.kind, op.entity, error);

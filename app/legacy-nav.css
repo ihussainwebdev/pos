@@ -1,11 +1,98 @@
-/* Navigation faithful to the legacy PHP dashboard. */
-.sidebar{width:250px;background:#000;border-right:1px solid #222;padding:0;z-index:200;transition:width .3s ease,transform .3s ease;overflow:hidden;display:flex;flex-direction:column}.logo-container{padding:22px 20px;text-align:center;border-bottom:1px solid rgba(255,255,255,.08);flex-shrink:0}.full-logo{font-size:17px;font-weight:700;color:#d4af37;white-space:nowrap;letter-spacing:.5px}.short-logo{display:none;font-weight:800;font-size:16px;color:#1a1a2e;background:#d4af37;width:38px;height:38px;border-radius:10px;line-height:38px;margin:0 auto}.sidebar-nav{padding:12px 0;overflow-y:auto;flex:1;display:flex!important;flex-direction:column;gap:0!important}.nav{display:flex;align-items:center;padding:11px 16px;margin:2px 10px;border-radius:10px;background:transparent;color:rgba(255,255,255,.6);font-size:13.5px;font-weight:500;gap:12px;white-space:nowrap;overflow:hidden;transition:all .2s ease}.nav b{display:flex;align-items:center;justify-content:center;min-width:20px;color:inherit;font-size:15px;margin:0}.nav:hover{background:rgba(212,175,55,.12);color:#d4af37}.nav.active{background:rgba(212,175,55,.18);color:#d4af37;border-left:3px solid #d4af37}.nav.active b{color:#d4af37}.workspace{margin-left:250px;width:calc(100% - 250px);transition:margin-left .3s ease,width .3s ease}.topbar{height:62px;background:#000;border-bottom:1px solid #222;box-shadow:none;padding:0 24px;color:#fff;gap:12px;position:sticky;top:0;z-index:150}.burger-btn{font:20px inherit;color:rgba(255,255,255,.7);cursor:pointer;padding:8px 10px;border-radius:8px;background:none;border:0;transition:all .2s}.burger-btn:hover{background:rgba(255,255,255,.08);color:#d4af37}.top-search{width:260px;padding:9px 15px;border-radius:10px;border:1px solid rgba(255,255,255,.12);font-size:13px;background:rgba(255,255,255,.07);color:rgba(255,255,255,.4)}.top-search span{margin-left:7px}.profile{display:flex;align-items:center;gap:10px;margin-left:auto;color:#fff}.profile strong{width:36px;height:36px;border-radius:10px;background:linear-gradient(135deg,#d4af37,#b8960c);color:#1a1a2e;display:grid;place-items:center;font-size:15px}.profile span{font-size:13px;font-weight:600}.profile small{display:block;color:rgba(255,255,255,.5);font-size:11px;font-weight:400;margin-top:2px}.sidebar-overlay{display:none}.sidebar-collapsed .sidebar{width:70px}.sidebar-collapsed .workspace{margin-left:70px;width:calc(100% - 70px)}.sidebar-collapsed .full-logo{display:none}.sidebar-collapsed .short-logo{display:block}.sidebar-collapsed .nav{justify-content:center;padding:12px;margin:2px 8px;gap:0}.sidebar-collapsed .nav span{display:none}.sidebar-collapsed .nav b{font-size:17px}button:disabled{cursor:not-allowed!important;opacity:.62}.gold-btn:disabled{filter:saturate(.5)}
-@media(max-width:900px){.sidebar{width:250px;padding:0}.brand span,.nav:not(.active){font-size:13.5px}.nav{padding:11px 16px;text-align:left}.nav b{font-size:15px;margin:0}.workspace{margin-left:250px;width:calc(100% - 250px)}}
-@media(max-width:768px){.sidebar{display:flex;transform:translateX(-100%);width:250px!important}.workspace,.sidebar-collapsed .workspace{margin-left:0;width:100%}.mobile-menu-open .sidebar{transform:translateX(0)}.mobile-menu-open .sidebar-overlay{display:block;position:fixed;inset:0;border:0;background:rgba(0,0,0,.5);z-index:199}.sidebar-collapsed .full-logo{display:inline}.sidebar-collapsed .short-logo{display:none}.sidebar-collapsed .nav{justify-content:flex-start;padding:11px 16px;margin:2px 10px;gap:12px}.sidebar-collapsed .nav span{display:inline}.sidebar-collapsed .nav b{font-size:15px}.top-search{display:none}}
+/* Light mode responsive navigation (White + Black + Orange). */
+.sidebar{width:240px;background:#fff;border-right:1px solid #e5e7eb;padding:0;z-index:200;transition:width .25s ease,transform .25s ease;overflow:hidden;display:flex;flex-direction:column;box-shadow:none}
+.logo-container{padding:18px 16px;text-align:center;border-bottom:1px solid #f0f0f2;flex-shrink:0}
+.full-logo{font-size:17px;font-weight:800;color:#111;white-space:nowrap;letter-spacing:.3px;overflow:hidden;text-overflow:ellipsis;display:block}
+.short-logo{display:none;font-weight:800;font-size:15px;color:#fff;background:linear-gradient(135deg,#f97316,#ea580c);width:38px;height:38px;border-radius:10px;line-height:38px;margin:0 auto}
+.sidebar-nav{padding:12px 0;overflow-y:auto;flex:1;display:flex!important;flex-direction:column;gap:0!important}
+.nav{display:flex;align-items:center;padding:11px 16px;margin:2px 10px;border-radius:10px;background:transparent;color:#4b5563;font-size:13.5px;font-weight:600;gap:12px;white-space:nowrap;overflow:hidden;transition:all .2s ease}
+.nav b{display:flex;align-items:center;justify-content:center;min-width:20px;color:#6b7280;font-size:15px;margin:0}
+.nav:hover{background:#fff7ed;color:#ea580c}
+.nav:hover b{color:#f97316}
+.nav.active{background:#fff7ed;color:#ea580c;border-left:3px solid #f97316}
+.nav.active b{color:#f97316}
+.workspace{margin-left:240px;width:calc(100% - 240px);min-width:0;max-width:100%;transition:margin-left .25s ease,width .25s ease;overflow-x:clip}
+.topbar{height:62px;background:#fff;border-bottom:1px solid #e5e7eb;box-shadow:none;padding:0 20px;color:#111;gap:10px;position:sticky;top:0;z-index:150;min-width:0}
+.burger-btn{font:20px inherit;color:#374151;cursor:pointer;padding:8px 10px;border-radius:8px;background:none;border:0;transition:all .2s;flex-shrink:0}
+.burger-btn:hover{background:#fff7ed;color:#f97316}
+.top-search{width:240px;max-width:100%;padding:9px 14px;border-radius:10px;border:1px solid #e5e7eb;font-size:13px;background:#f9fafb;color:#6b7280}
+.top-search span{margin-left:7px}
+.profile{display:flex;align-items:center;gap:10px;margin-left:auto;color:#111;flex-shrink:0}
+.profile strong{width:36px;height:36px;border-radius:10px;background:linear-gradient(135deg,#f97316,#ea580c);color:#fff;display:grid;place-items:center;font-size:14px;font-weight:700;flex-shrink:0}
+.profile span{font-size:13px;font-weight:700;color:#111}
+.profile small{display:block;color:#6b7280;font-size:11px;font-weight:400;margin-top:2px}
+.sidebar-overlay{display:none}
+.sidebar-collapsed .sidebar{width:70px}
+.sidebar-collapsed .workspace{margin-left:70px;width:calc(100% - 70px)}
+.sidebar-collapsed .full-logo{display:none}
+.sidebar-collapsed .short-logo{display:block}
+.sidebar-collapsed .nav{justify-content:center;padding:12px;margin:2px 8px;gap:0}
+.sidebar-collapsed .nav span{display:none}
+.sidebar-collapsed .nav b{font-size:17px}
+button:disabled{cursor:not-allowed!important;opacity:.62}
+.gold-btn:disabled{filter:saturate(.5)}
 
-.bill-heading{display:flex;align-items:center;justify-content:space-between}.walk-btn{border:0;border-radius:7px;background:linear-gradient(135deg,#d4af37,#b8960c);color:#1c1602;padding:10px 14px;font-weight:600;cursor:pointer}.walk-btn.active{background:#ef4444;color:#fff}.bill-form-card{background:#fff;border:1px solid #e5e7eb;border-radius:10px;padding:20px;box-shadow:0 3px 10px #20204a08}.bill-form-card h3{margin:20px 0 15px;color:#b8960c;font-size:16px}.bill-form-card .form-group{position:relative;margin-bottom:15px}.bill-form-card label{display:block;font-size:12px;font-weight:600;margin-bottom:5px}.searchable-field{position:relative}.dropdown-list{position:absolute;left:0;right:0;top:100%;max-height:200px;overflow:auto;background:#fff;border:2px solid #d4af37;border-top:0;border-radius:0 0 8px 8px;z-index:100;box-shadow:0 4px 15px #0002}.dropdown-item,.dropdown-empty{display:block;width:100%;padding:10px 12px;text-align:left;border:0;border-bottom:1px solid #e5e7eb;background:#fff;font:13px inherit;cursor:pointer}.dropdown-item:hover,.dropdown-item.active{background:#fff7dd;color:#755800;border-left:2px solid #d4af37;font-weight:600}.dropdown-empty{color:#888;cursor:default}.customer-details{margin-top:10px;padding:9px 11px;background:#f8fafc;border-radius:6px;color:#6b7280;font-size:12px}.form-row{display:flex;gap:12px;align-items:end}.form-row label{flex:1}.form-row input{width:100%;margin-top:5px}.add-item{height:39px;margin-bottom:0}.bill-grid{margin-top:20px}.bill-save{margin-top:20px;text-align:right}.walk-fields{background:transparent;padding:0;margin:0;grid-template-columns:repeat(3,1fr)}
-.bill-heading{margin:34px 0 50px}.bill-heading h1{font-size:30px;letter-spacing:-.4px}.walk-btn{min-width:250px;height:55px;border-radius:14px;font-size:16px}.bill-form-card{padding:34px;border-radius:26px;border-color:#dde1e8;box-shadow:none}.bill-form-card .form-group{margin-bottom:26px}.bill-form-card label{font-size:16px;color:#0f1933;margin-bottom:10px}.bill-form-card h3{font-size:29px;color:#e2aa18;margin:32px 0 25px}.bill-form-card input,.bill-form-card .searchable-field input{height:56px;border:1px solid #dbe0e8;border-radius:9px;padding:0 19px;font-size:17px;color:#0f1933}.bill-form-card input::placeholder{color:#6f7787}.form-row{gap:20px}.form-row label{font-size:16px}.form-row input{height:56px;margin-top:10px}.add-item{height:54px;border-radius:12px;font-size:16px;min-width:30%}.bill-grid{margin-top:32px;border-radius:22px;border-color:#dde1e8}.bill-grid th{height:52px;font-size:12px;background:#fff7dd;color:#6d5312}.bill-grid td{height:50px}.bill-save .gold-btn{min-width:250px;height:54px;border-radius:12px;font-size:16px}.searchable-field .dropdown-list{top:56px}.customer-details{font-size:14px;padding:12px}.content{max-width:none;padding:0 38px 40px;background:#f4f6f9;min-height:calc(100vh - 62px)}
-@media(max-width:640px){.bill-heading{align-items:flex-start;gap:12px;flex-direction:column}.walk-fields,.form-row{grid-template-columns:1fr;display:grid}.add-item{margin-top:3px}}
+/* Tablet */
+@media(max-width:1024px){
+  .sidebar{width:210px}
+  .workspace{margin-left:210px;width:calc(100% - 210px)}
+}
 
-/* Exact legacy bill dimensions from web/assets/css/style.css. */
-.content{max-width:none;padding:24px;background:#f4f6f9;min-height:calc(100vh - 62px)}.bill-heading{margin:0 0 22px}.bill-heading h1{font-size:22px;font-weight:700;color:#1a1a2e}.walk-btn{min-width:0;height:auto;border-radius:8px;padding:10px 20px;font-size:13px;font-weight:500}.bill-form-card{padding:22px;margin-bottom:20px;border-radius:16px;border:1px solid #e5e7eb;box-shadow:none}.bill-form-card .form-group{margin-bottom:15px}.bill-form-card label{font-size:12px;font-weight:600;color:#1a1a2e;margin-bottom:5px}.bill-form-card h3{font-size:16px;color:#d4af37;margin:20px 0 15px}.bill-form-card input,.bill-form-card .searchable-field input{height:auto;min-height:0;padding:10px 12px;border:1px solid #e5e7eb;border-radius:6px;font-size:13px}.form-row{gap:12px}.form-row label{font-size:12px}.form-row input{height:auto;margin-top:5px}.add-item{height:auto;min-width:0;border-radius:8px;font-size:13px;padding:10px 20px}.bill-grid{margin-top:20px;border-radius:16px;border:1px solid #e5e7eb}.bill-grid th{height:auto;background:#fff7dd;color:#755800;font-size:13px}.bill-grid td{height:auto}.bill-save{margin-top:20px}.bill-save .gold-btn{min-width:0;height:auto;border-radius:8px;font-size:14px;padding:12px 25px}.searchable-field .dropdown-list{top:100%}.customer-details{font-size:12px;padding:9px 11px}.walk-fields{display:block;background:transparent;padding:0;margin:0}.walk-fields label{display:block;margin-bottom:8px}.walk-fields input{margin-top:5px;width:100%}
+/* Mobile drawer */
+@media(max-width:768px){
+  .sidebar{display:flex!important;transform:translateX(-100%);width:250px!important;box-shadow:0 12px 40px rgba(17,17,17,.18)}
+  .workspace,.sidebar-collapsed .workspace{margin-left:0!important;width:100%!important}
+  .mobile-menu-open .sidebar{transform:translateX(0)}
+  .mobile-menu-open .sidebar-overlay{display:block;position:fixed;inset:0;border:0;background:rgba(17,17,17,.45);z-index:199}
+  .sidebar-collapsed .full-logo{display:block}
+  .sidebar-collapsed .short-logo{display:none}
+  .sidebar-collapsed .nav{justify-content:flex-start;padding:11px 16px;margin:2px 10px;gap:12px}
+  .sidebar-collapsed .nav span{display:inline}
+  .sidebar-collapsed .nav b{font-size:15px}
+  .top-search{display:none}
+  .topbar{padding:0 14px}
+}
+
+/* Content & Bill Form */
+.content{width:100%;max-width:100%;min-width:0;padding:24px;background:#f5f6f8;min-height:calc(100vh - 62px)}
+.bill-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 20px;flex-wrap:wrap}
+.bill-heading h1{font-size:22px;font-weight:700;color:#111;margin:0}
+.walk-btn{border:0;border-radius:8px;background:linear-gradient(135deg,#f97316,#ea580c);color:#fff;padding:10px 18px;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap}
+.walk-btn.active{background:#111;color:#fff}
+.bill-form-card{background:#fff;border:1px solid #e5e7eb;border-radius:16px;padding:22px;margin-bottom:20px;box-shadow:none;min-width:0;max-width:100%}
+.bill-form-card h3{margin:20px 0 15px;color:#f97316;font-size:16px}
+.bill-form-card .form-group{position:relative;margin-bottom:15px}
+.bill-form-card label{display:block;font-size:12px;font-weight:600;color:#111;margin-bottom:5px}
+.bill-form-card input,.bill-form-card .searchable-field input{width:100%;padding:10px 12px;border:1px solid #e5e7eb;border-radius:6px;font-size:13px;color:#111}
+.bill-form-card input::placeholder{color:#6f7787}
+.searchable-field{position:relative;width:100%}
+.dropdown-list{position:absolute;left:0;right:0;top:100%;max-height:200px;overflow:auto;background:#fff;border:2px solid #f97316;border-top:0;border-radius:0 0 8px 8px;z-index:100;box-shadow:0 4px 15px #0002}
+.dropdown-item,.dropdown-empty{display:block;width:100%;padding:10px 12px;text-align:left;border:0;border-bottom:1px solid #e5e7eb;background:#fff;font:13px inherit;cursor:pointer}
+.dropdown-item:hover,.dropdown-item.active{background:#fff7ed;color:#c2410c;border-left:2px solid #f97316;font-weight:600}
+.dropdown-empty{color:#888;cursor:default}
+.customer-details{margin-top:10px;padding:9px 11px;background:#f8fafc;border-radius:6px;color:#6b7280;font-size:12px}
+.form-row{display:flex;gap:12px;align-items:end}
+.form-row label{flex:1;min-width:0}
+.form-row input{width:100%;margin-top:5px}
+.add-item{height:auto;border-radius:8px;font-size:13px;padding:10px 20px;margin-bottom:0;white-space:nowrap}
+.bill-grid{margin-top:20px;border-radius:14px;border:1px solid #e5e7eb}
+.bill-grid th{background:#fff7ed;color:#9a3412;font-size:12px}
+.bill-save{margin-top:20px;text-align:right}
+.bill-save .gold-btn{border-radius:8px;font-size:14px;padding:12px 24px}
+.walk-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;background:transparent;padding:0;margin:0}
+.walk-fields label{display:block;margin-bottom:8px}
+.walk-fields input{margin-top:5px;width:100%}
+
+@media(max-width:768px){
+  .content{padding:16px}
+  .bill-form-card{padding:16px;border-radius:12px}
+}
+
+@media(max-width:640px){
+  .content{padding:12px}
+  .bill-heading{flex-direction:column;align-items:stretch}
+  .walk-btn{width:100%;text-align:center}
+  .walk-fields,.form-row{grid-template-columns:1fr;display:grid}
+  .add-item{width:100%;margin-top:4px}
+  .bill-save{text-align:stretch}
+  .bill-save .gold-btn{width:100%}
+}

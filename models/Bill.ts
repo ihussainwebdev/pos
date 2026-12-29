@@ -13,6 +13,7 @@ const BillItemSchema = new Schema({
 }, { _id: false });
 
 const BillSchema = new Schema({
+  userId: { type: Schema.Types.ObjectId, ref: "Admin", default: null, index: true },
   billNo: { type: String, required: true, unique: true, index: true },
   customerId: { type: Schema.Types.ObjectId, ref: "Customer", default: null },
   customerName: { type: String, default: "" },
@@ -27,6 +28,9 @@ const BillSchema = new Schema({
   legacySource: { type: String, default: null, select: false },
   legacyId: { type: Number, default: null, select: false },
   clientUid: { type: String, select: false, index: { sparse: true } },
+  expiresAt: { type: Date, default: null },
 }, { timestamps: true, versionKey: false });
+
+BillSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 
 export default models.Bill || model("Bill", BillSchema);
