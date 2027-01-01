@@ -114,7 +114,10 @@ export async function POST(request: Request) {
 
     const response = ok({
       username: demoAdmin.username,
+      displayName: "Demo Account",
+      role: "user",
       password,
+      demoPassword: password,
       expiresAt: expiresAt.toISOString(),
       isDemo: true,
       message: "Demo account created successfully",
