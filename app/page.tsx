@@ -296,7 +296,7 @@ function DemoNoticeModal({ user, onClose }: { user: AuthUserData; onClose: () =>
   const [copied, setCopied] = useState(false);
 
   const copyCredentials = () => {
-    const text = `Demo Email: ${user.username}\nPassword: ${user.demoPassword || "demo"}`;
+    const text = `Demo Email: ${user.username}\nPassword: ${user.demoPassword || ""}`;
     navigator.clipboard.writeText(text).then(() => {
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2500);
@@ -327,7 +327,7 @@ function DemoNoticeModal({ user, onClose }: { user: AuthUserData; onClose: () =>
           </div>
           <div className="demo-creds-row">
             <span className="cred-label">Password</span>
-            <code className="cred-val">{user.demoPassword || "demo"}</code>
+            <code className="cred-val">{user.demoPassword || "—"}</code>
           </div>
           <div className="demo-creds-row">
             <span className="cred-label">Expires</span>
@@ -379,10 +379,11 @@ function LoginScreen({ onLogin }: { onLogin: (user: AuthUserData) => void }) {
       const data = await api<AuthUserData & { password?: string }>("/api/auth/demo", {
         method: "POST",
       });
+      const actualPassword = data.demoPassword || data.password || "";
       setUsername(data.username);
-      if (data.password) setPassword(data.password);
+      if (actualPassword) setPassword(actualPassword);
       window.setTimeout(() => {
-        onLogin(data);
+        onLogin({ ...data, demoPassword: actualPassword });
       }, 400);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Demo creation failed");
